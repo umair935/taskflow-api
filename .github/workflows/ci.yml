@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - name: Tests on SQLite
+        run: pytest -q
+
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: taskflow
+          POSTGRES_PASSWORD: taskflow
+          POSTGRES_DB: taskflow
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U taskflow" --health-interval 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://taskflow:taskflow@localhost:5432/taskflow
+      JWT_SECRET: ci-secret-that-is-long-enough-for-hs256-signing
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements-dev.txt
+      - name: Migrations apply cleanly and match the models
+        run: |
+          alembic upgrade head
+          alembic check
+          alembic downgrade base
+      - name: Tests on PostgreSQL
+        run: pytest -q
+
+  docker:
+    runs-on: ubuntu-latest
+    needs: [lint-and-test, postgres]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start the stack
+        run: |
+          echo "JWT_SECRET=$(openssl rand -hex 32)" > .env
+          docker compose up -d --build --wait
+      - name: Smoke test
+        run: |
+          curl -fsS localhost:8000/health
+          curl -fsS -X POST localhost:8000/auth/register -H 'Content-Type: application/json' \
+            -d '{"email":"ci@example.com","name":"CI","password":"password123"}'
+          token=$(curl -fsS -X POST localhost:8000/auth/login -d 'username=ci@example.com&password=password123' \
+            | python3 -c 'import sys,json; print(json.load(sys.stdin)["access_token"])')
+          curl -fsS -X POST localhost:8000/projects -H "Authorization: Bearer $token" \
+            -H 'Content-Type: application/json' -d '{"name":"From CI"}'
+      - if: failure()
+        run: docker compose logs

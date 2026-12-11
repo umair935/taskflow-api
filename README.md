@@ -8,6 +8,14 @@ A REST API for team task management: accounts with JWT authentication, projects 
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?style=flat&logo=postgresql&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-2496ED?style=flat&logo=docker&logoColor=white)
 
+<p align="center"><img src="docs/images/poster.jpg" alt="TaskFlow API overview" width="460"></p>
+
+## Screenshots
+
+<p>
+  <img src="docs/images/01-a-rest-api-for-team-tasks.jpg" alt="A REST API for team tasks" width="49%">
+</p>
+
 ## Quick start
 
 ```bash
